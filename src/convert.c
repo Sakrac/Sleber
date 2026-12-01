@@ -778,9 +778,6 @@ static int64_t GetHistogramErrorColors(uint8_t col1, uint8_t col2, const uint16_
 		if (histogram[i]) {
 			int64_t d1 = ColorDistance(col1, i);
 			int64_t d2 = ColorDistance(col2, i);
-			if (d1 < 0 || d2 < 0) {
-				__debugbreak();
-			}
 			total += (d1 < d2 ? d1 : d2) * histogram[i];
 		}
 	}
