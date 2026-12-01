@@ -1000,7 +1000,7 @@ void RequestRedrawArea(Sleber* app, const Area area) {
 		}
 	} else {
 		app->canvas_redraw_area = AddArea;
-		app->draw_area_set;
+		app->draw_area_set = true;
 	}
 	app->canvas_redraw = 1;
 
