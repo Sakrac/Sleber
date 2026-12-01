@@ -121,6 +121,7 @@ enum ModifierKeys {
 typedef struct Sleber {
 	MutexType canvas_mutex;
 	MutexType redraw_mutex;
+	MutexType draw_area_mutex;
 
     PlatformGui *gui;
     uint8_t *pixels;	// palette indices
@@ -148,6 +149,9 @@ typedef struct Sleber {
 	// brush area
 	int brush_w, brush_h;
 	int paste_x, paste_y;
+
+	// previous cursor hover point
+	int prev_hover_x, prev_hover_y;
 
     int zoom;
     int offset_x;
@@ -213,6 +217,7 @@ typedef struct Sleber {
 	bool fill_mode;
 	bool snap_to_grid;
 	bool keep_import_background_colors;
+	bool draw_area_set;
 	uint8_t import_image_dither;
 
 	uint8_t dragging; // none, left, right

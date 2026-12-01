@@ -76,6 +76,14 @@ typedef struct { uint16_t x, y, w, h; } Area;
 static inline I16Vec2 ToI16Vec2(int x, int y) { return (I16Vec2) { (uint16_t)x, (uint16_t)y }; }
 static inline Area ToArea(int x, int y, int w, int h) { return (Area) { x>0 ? (uint16_t)x : 0, y > 0 ? (uint16_t)y : 0, (uint16_t)w, (uint16_t)h }; }
 
+static inline Area MergeArea(const Area a, const Area b) {
+    uint16_t x0 = a.x < b.x ? a.x : b.x;
+    uint16_t y0 = a.y < b.y ? a.y : b.y;
+    uint16_t x1 = (a.x + a.w) > (b.x + b.w) ? (a.x + a.w) : (b.x + b.w);
+    uint16_t y1 = (a.y + a.h) > (b.y + b.h) ? (a.y + a.h) : (b.y + b.h);
+    return (Area) { x0, y0, x1 - x0, y1 - y0 };
+}
+
 FILE* OpenFileUTF8(const char* path_utf8, const char* mode);
 struct PlatformGui* CreateGuiData(void);
 Sleber* AppNew(void);

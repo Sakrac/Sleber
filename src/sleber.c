@@ -1,5 +1,3 @@
-
-
 #include <stdint.h>
 #include <stdlib.h>
 #ifdef _WIN32
@@ -425,6 +423,24 @@ static void DrawGridInBitmap(Sleber* app, int step, int height, int width, UIPix
 	}
 }
 
+static bool IsPixelWideChar(Sleber* app, int x, int y, uint8_t c) {
+	if (app->screen_mode == SCREEN_MODE_CHAR_MIXED) {
+		if (x >= 0 && y >= 0 && x < app->width && y < app->height) {
+			if (c >= 8) { return true; }
+			int x0 = x & ~7, y0 = y & ~7, x1 = (x + 8) < app->width ? (x + 8) : app->width, y1 = (y + 8) < app->height ? (y + 8) : app->height;
+			const uint8_t* p = app->pixels_info + x0 + y0 * app->width;
+			for (int py = 0, ny = y1 - y0; py < ny; ++py) {
+				for (int px = 0, nx = x1 - x0; px < nx; ++px) {
+					if (p[px] > GPX_PIXEL_FG) { return true; }
+				}
+				p += app->width - (x1 - x0);
+			}
+			return false;
+		}
+	}
+	return app->wide_pixels;
+}
+
 // Note: max width and height is 0xffff, which is within the range of int, even when multiplied by 16 (MaxZoomValue() = 16 << 3 - 1). So we can use int for all calculations here.
 // width / height refer to the destination bitmap, DrawArea is the selection to draw
 static void DrawBitmap(Sleber* app, UIPixel* pixels, int width, int height, Area DrawArea) {
@@ -432,6 +448,25 @@ static void DrawBitmap(Sleber* app, UIPixel* pixels, int width, int height, Area
 	const uint8_t* p =
 		app->draw_pixel_prev ? app->pixels_prev : (
 		app->draw_pixel_info ? app->pixels_info : app->pixels);
+
+	const int mx = app->mouse_x, my = app->mouse_y;
+	const int cvw = app->width, cvh = app->height;
+	uint8_t prevPixels[2] = { 0 };
+
+	if (mx >=0 && my >= 0 && mx < cvw && my < cvh) {
+		const uint8_t fg = app->foreground_color;
+		const bool pw = IsPixelWideChar(app, mx, my, fg);
+		uint8_t* hl = &app->pixels[my * cvw + (mx & ~1)];
+
+		prevPixels[0] = hl[0];
+		prevPixels[1] = hl[1];
+		if (pw) {
+			hl[0] = fg;
+			hl[1] = fg;
+		} else {
+			hl[mx&1] = fg;
+		}
+	}
 
 	// Note: Max step value is 16 (MaxZoomValue() = 16 << 3 - 1), so the maximum value of left_s and top_s is 0xffff, which is within the range of int.
 	const int step = PixelSize(app);
@@ -451,12 +486,9 @@ static void DrawBitmap(Sleber* app, UIPixel* pixels, int width, int height, Area
 	}
 	int trgwid = trgend_x - target_x;
 
-	// t = da * step + offset
-	// da = (t - offset) / step
-
 	// if drawing canvas pixels then this is the source top left
-	int source_x = Clamp(((target_x - app->offset_x) << 16) / step, 0, app->width << 16);
-	int source_y = Clamp(((target_y - app->offset_y) << 16) / step, 0, app->height << 16);
+	int source_x = Clamp(((target_x - app->offset_x) << 16) / step, 0, cvw << 16);
+	int source_y = Clamp(((target_y - app->offset_y) << 16) / step, 0, cvh << 16);
 
 	// At this point the draw area fractional part should probably be derived from the target area
 
@@ -520,6 +552,13 @@ static void DrawBitmap(Sleber* app, UIPixel* pixels, int width, int height, Area
 		}
 		src_y += inc;
 	}
+
+	if (mx >= 0 && my >= 0 && mx < cvw && my < cvh) {
+		uint8_t* hl = &app->pixels[my * cvw + (mx & ~1)];
+		hl[0] = prevPixels[0];
+		hl[1] = prevPixels[1];
+	}
+
 	if (app->brush && (app->paste_mode == PASTE_MODE_OVERWRITE || app->paste_mode == PASTE_MODE_SKIP_BG_COLOR)) {
 		DrawBrushInBitmap(app, step, width, height, pixels, inc, DrawArea);
 	}
@@ -857,14 +896,20 @@ static ThreadReturn RedrawThreadFunc(ThreadArg arg) {
 			struct Int2 size = WindowSizeDraw(app);
 			int vizWidth = size.x;
 			int vizHeight = size.y;
-			Area draw = app->canvas_redraw_area;
 
 			WindowContext window_dc = GetWindowContext(app);
 			BitmapType bitmap = g_redraw_bitmap_work;
 			void* pixels = CheckBitmapForRedraw(app, &g_redraw_bitmap_work, &bitmap, window_dc, vizWidth, vizHeight);
 			if (pixels && BitmapValid(bitmap)) {
+				LockMutex(&app->redraw_mutex);
+				Area draw = app->canvas_redraw_area;
+				Area DrawArea = draw.w && draw.h ? draw : ToArea(0, 0, vizWidth, vizHeight);
+				app->canvas_redraw_area = (Area){ 0 };
+				app->draw_area_set = false;
+				UnlockMutex(&app->redraw_mutex);
+
 				// just draw straight into pixels!
-				DrawBitmap(app, pixels, vizWidth, vizHeight, draw.w && draw.h ? draw : ToArea(0,0,vizWidth,vizHeight) );
+				DrawBitmap(app, pixels, vizWidth, vizHeight, DrawArea );
 				SwapCanvasBitmaps(app, &g_redraw_bitmap, &g_redraw_bitmap_work, bitmap,
 					draw.w && draw.h ? draw : ToArea(0, 0, vizWidth, vizHeight));
 				if (app->pixels_changed) {
@@ -926,6 +971,7 @@ void RequestRedraw(Sleber* app) {
 	LockMutex(&app->redraw_mutex);
 	app->canvas_redraw = 1;
 	app->canvas_redraw_area = (Area){0, 0, 0, 0};
+	app->draw_area_set = true;
 	AwakeConditionVariable(&g_redraw_condition);
 	UnlockMutex(&app->redraw_mutex);
 }
@@ -946,8 +992,16 @@ void RequestRedrawArea(Sleber* app, const Area area) {
 	int target_y = Clamp((int)area.y * step + app->offset_y, 0, app->draw_window_height);
 	int trgend_x = Clamp((int)(area.x + area.w) * step + app->offset_x, 0, app->draw_window_width);
 	int trgend_y = Clamp((int)(area.y + area.h) * step + app->offset_y, 0, app->draw_window_height);
-	app->canvas_redraw_area = ToArea(target_x, target_y, trgend_x - target_x, trgend_y - target_y);
 
+	Area AddArea = ToArea(target_x, target_y, trgend_x - target_x, trgend_y - target_y);
+	if (app->draw_area_set) {
+		if (app->canvas_redraw_area.w) {
+			app->canvas_redraw_area = MergeArea(app->canvas_redraw_area, AddArea);
+		}
+	} else {
+		app->canvas_redraw_area = AddArea;
+		app->draw_area_set;
+	}
 	app->canvas_redraw = 1;
 
 	AwakeConditionVariable(&g_redraw_condition);
@@ -957,8 +1011,14 @@ void RequestRedrawArea(Sleber* app, const Area area) {
 void RequestRedrawCanvasWindow(Sleber* app, const Area area) {
 	LockMutex(&app->redraw_mutex);
 
-	// convert area to window coordinates
-	app->canvas_redraw_area = area;
+	if (app->draw_area_set) {
+		if (app->canvas_redraw_area.w > 0) {
+			app->canvas_redraw_area = MergeArea(app->canvas_redraw_area, area);
+		}
+	} else {
+		app->canvas_redraw_area = area;
+		app->draw_area_set = true;
+	}
 	app->canvas_redraw = 1;
 
 	AwakeConditionVariable(&g_redraw_condition);
@@ -1535,13 +1595,29 @@ void UpdateHover(Sleber* app, int px, int py) {
 		app->hover_foreground_color = 0xff;
 		app->hover_multicolor0 = 0xff;
 		app->hover_multicolor1 = 0xff;
+		if (app->prev_hover_x >= 0 && app->prev_hover_y >= 0 && app->prev_hover_x < app->width && app->prev_hover_y < app->height) {
+			RequestRedrawArea(app, ToArea(app->prev_hover_x&~1, app->prev_hover_y, 2, 1));
+		}
 		return;
 	}
 
-	uint8_t hover_bg = app->hover_background_color;
-	uint8_t hover_fg = app->hover_foreground_color;
-	uint8_t hover_m0 = app->hover_multicolor0;
-	uint8_t hover_m1 = app->hover_multicolor1;
+	const uint8_t hover_bg = app->hover_background_color;
+	const uint8_t hover_fg = app->hover_foreground_color;
+	const uint8_t hover_m0 = app->hover_multicolor0;
+	const uint8_t hover_m1 = app->hover_multicolor1;
+
+	if (app->prev_hover_x != p.x || app->prev_hover_y != p.y) {
+		if (app->prev_hover_x >= 0 && app->prev_hover_y >= 0 && app->prev_hover_x < app->width && app->prev_hover_y < app->height) {
+			RequestRedrawArea(app, MergeArea(
+				ToArea(app->prev_hover_x & ~1, app->prev_hover_y, 2, 1),
+				ToArea(p.x & ~1, p.y, 2, 1)));
+		}
+		else {
+			RequestRedrawArea(app, ToArea(p.x & ~1, p.y, 2, 1));
+		}
+		app->prev_hover_x = p.x;
+		app->prev_hover_y = p.y;
+	}
 
 	switch (app->screen_mode) {
 		case SCREEN_MODE_CHAR:
