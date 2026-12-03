@@ -61,6 +61,7 @@
 #define IDM_DITHER_HIGH 1045
 #define IDM_DOCK_PALETTE 1046
 #define IDM_SIZE_NEW 1047
+#define IDM_REDUCE_CHARS 1048
 
 struct PlatformGui {
 	HWND window;
@@ -855,6 +856,122 @@ typedef struct {
 	HWND clear_undo;
 	bool accepted;
 } SizeNewDialog;
+
+enum {
+	REDUCE_CHARS_TARGET = 1,
+	REDUCE_CHARS_SHIFT,
+	REDUCE_CHARS_ITERATIONS,
+	REDUCE_CHARS_APPLY,
+	REDUCE_CHARS_CANCEL
+};
+
+typedef struct {
+	Sleber* app;
+	HWND target;
+	HWND shift;
+	HWND iterations;
+} ReduceCharsDialog;
+
+static LRESULT CALLBACK ReduceCharsWndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
+	ReduceCharsDialog* dialog = (ReduceCharsDialog*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+	switch (msg) {
+		case WM_NCCREATE:
+			dialog = (ReduceCharsDialog*)((CREATESTRUCTW*)lparam)->lpCreateParams;
+			SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)dialog);
+			return TRUE;
+		case WM_CREATE: {
+			HINSTANCE instance = GetModuleHandleW(NULL);
+			CreateWindowW(L"STATIC", L"Target characters:", WS_CHILD | WS_VISIBLE,
+				16, 16, 130, 24, hwnd, NULL, instance, NULL);
+			dialog->target = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
+				WS_CHILD | WS_VISIBLE | ES_NUMBER, 150, 16, 80, 24, hwnd,
+				(HMENU)REDUCE_CHARS_TARGET, instance, NULL);
+			dialog->shift = CreateWindowW(L"BUTTON", L"Allow 1px shift",
+				WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 16, 52, 180, 24, hwnd,
+				(HMENU)REDUCE_CHARS_SHIFT, instance, NULL);
+			CreateWindowW(L"STATIC", L"Lloyd iterations:", WS_CHILD | WS_VISIBLE,
+				16, 88, 130, 24, hwnd, NULL, instance, NULL);
+			dialog->iterations = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"4",
+				WS_CHILD | WS_VISIBLE | ES_NUMBER, 150, 88, 80, 24, hwnd,
+				(HMENU)REDUCE_CHARS_ITERATIONS, instance, NULL);
+			CreateWindowW(L"BUTTON", L"Ok", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
+				110, 128, 80, 28, hwnd, (HMENU)REDUCE_CHARS_APPLY, instance, NULL);
+			CreateWindowW(L"BUTTON", L"Cancel", WS_CHILD | WS_VISIBLE,
+				200, 128, 80, 28, hwnd, (HMENU)REDUCE_CHARS_CANCEL, instance, NULL);
+			wchar_t value[32];
+			int total = (dialog->app->width / 8) * (dialog->app->height / 8);
+			int target = dialog->app->char_count > 0 &&
+				dialog->app->char_count <= total ? dialog->app->char_count : total;
+			swprintf(value, sizeof(value) / sizeof(value[0]), L"%d", target > 0 ? target : 1);
+			SetWindowTextW(dialog->target, value);
+			CheckDlgButton(hwnd, REDUCE_CHARS_SHIFT, BST_CHECKED);
+			return 0;
+		}
+		case WM_COMMAND:
+			if (LOWORD(wparam) == REDUCE_CHARS_CANCEL) {
+				DestroyWindow(hwnd);
+			} else if (LOWORD(wparam) == REDUCE_CHARS_APPLY) {
+				wchar_t target_text[32], iterations_text[32];
+				GetWindowTextW(dialog->target, target_text, ARRAYSIZE(target_text));
+				GetWindowTextW(dialog->iterations, iterations_text, ARRAYSIZE(iterations_text));
+				int target = (int)wcstol(target_text, NULL, 10);
+				int iterations = (int)wcstol(iterations_text, NULL, 10);
+				int total = (dialog->app->width / 8) * (dialog->app->height / 8);
+				if (target > 0 && target <= total && iterations >= 0) {
+					SetupReduceChars(dialog->app, target,
+						IsDlgButtonChecked(hwnd, REDUCE_CHARS_SHIFT) == BST_CHECKED,
+						iterations);
+					DestroyWindow(hwnd);
+				} else {
+					MessageBoxW(hwnd, L"Enter valid reduction settings.",
+						L"Reduce Characters", MB_OK | MB_ICONERROR);
+				}
+			}
+			return 0;
+		case WM_CLOSE:
+			DestroyWindow(hwnd);
+			return 0;
+	}
+	return DefWindowProcW(hwnd, msg, wparam, lparam);
+}
+
+static void ShowReduceCharsDialog(Sleber* app) {
+	static const wchar_t class_name[] = L"SleberReduceCharsDialog";
+	static bool registered;
+	if (!registered) {
+		WNDCLASSEXW wc;
+		ZeroMemory(&wc, sizeof(wc));
+		wc.cbSize = sizeof(wc);
+		wc.lpfnWndProc = ReduceCharsWndProc;
+		wc.hInstance = GetModuleHandleW(NULL);
+		wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+		wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+		wc.lpszClassName = class_name;
+		if (!RegisterClassExW(&wc)) {
+			return;
+		}
+		registered = true;
+	}
+	ReduceCharsDialog dialog = { .app = app };
+	HWND window = CreateWindowExW(WS_EX_DLGMODALFRAME, class_name, L"Reduce Characters",
+		WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT,
+		320, 200, app->gui->window, NULL, GetModuleHandleW(NULL), &dialog);
+	if (!window) {
+		return;
+	}
+	EnableWindow(app->gui->window, FALSE);
+	ShowWindow(window, SW_SHOW);
+	UpdateWindow(window);
+	MSG message;
+	while (IsWindow(window) && GetMessageW(&message, NULL, 0, 0) > 0) {
+		if (!IsDialogMessageW(window, &message)) {
+			TranslateMessage(&message);
+			DispatchMessageW(&message);
+		}
+	}
+	EnableWindow(app->gui->window, TRUE);
+	SetActiveWindow(app->gui->window);
+}
 
 static const wchar_t* size_new_mode_labels[] = {
 	L"Char", L"Char MC", L"Bitmap", L"Bitmap MC", L"Sprite",
@@ -1667,6 +1784,9 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
 				case IDM_SIZE_NEW:
 					ShowSizeNewDialog(app);
 					return 0;
+				case IDM_REDUCE_CHARS:
+					ShowReduceCharsDialog(app);
+					return 0;
 				case IDM_SNAP_TO_GRID:
 					app->snap_to_grid = !app->snap_to_grid;
 					SaveSnapToGridSetting(app->snap_to_grid);
@@ -1732,6 +1852,7 @@ static void BuildMenuBar(Sleber *app) {
 
 	AppendMenu(edit_menu, MF_POPUP, (UINT_PTR)mode_menu, L"Mode");
 	AppendMenuW(edit_menu, MF_STRING, IDM_SIZE_NEW, L"Size/New");
+	AppendMenuW(edit_menu, MF_STRING, IDM_REDUCE_CHARS, L"Reduce Characters");
 	AppendMenuW(edit_menu, MF_STRING | (app->snap_to_grid ? MF_CHECKED : MF_UNCHECKED),
 		IDM_SNAP_TO_GRID, L"Snap to Grid");
 	AppendMenuW(edit_menu, MF_STRING | MF_CHECKED, IDM_DOCK_PALETTE, L"Dock Palette");

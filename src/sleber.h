@@ -293,6 +293,8 @@ BitmapType GetDrawBitmap();
 BitmapType GetPaletteBitmap();
 BitmapType GetColorPickerBitmap();
 
+void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int lloyd_iterations);
+
 // GPX conversion
 struct gpx_data;
 typedef struct gpx_data gpx_data;

@@ -26,6 +26,7 @@ static const uint8_t palette[16][3] = {
 };
 
 static int32_t col_diff[16][16];
+static float col_diff_float[16][16];
 
 static ColorLab cielab[16];
 
@@ -152,7 +153,9 @@ static double ColorDifferenceLab(int col_a, int col_b) {
 void CalculatePaletteDistances(void) {
     for (int c0=0; c0<16; ++c0) {
         for (int c1=0; c1<16; ++c1) {
-            col_diff[c0][c1] = (int32_t)(ColorDifferenceLab(c0, c1) * 256.0);
+            double diff = ColorDifferenceLab(c0, c1);
+            col_diff_float[c0][c1] = (float)diff;
+            col_diff[c0][c1] = (int32_t)(diff * 256.0);
         }
     }
     for(int i=0; i<16; ++i) {
@@ -166,6 +169,10 @@ void CalculatePaletteDistances(void) {
 
 int ColorDistance(int col_a, int col_b) {
     return col_diff[col_a][col_b];
+}
+
+const float* GetColorDistFloat() {
+    return col_diff_float[0];
 }
 
 uint32_t ColorDistanceLab(int col, ColorLab lab) {

@@ -970,6 +970,43 @@ static void OnModeActivate(GtkMenuItem *menuitem, gpointer user_data) {
     SwitchScreenMode(app, (uint8_t)mode);
 }
 
+static void OnReduceCharsActivate(GtkMenuItem *menuitem, gpointer user_data) {
+    (void)menuitem;
+    Sleber *app = (Sleber *)user_data;
+    int total_chars = (app->width / 8) * (app->height / 8);
+    GtkWidget *dialog = gtk_dialog_new_with_buttons(
+        "Reduce Characters", GTK_WINDOW(app->gui->window), GTK_DIALOG_MODAL,
+        "_Cancel", GTK_RESPONSE_CANCEL, "_Ok", GTK_RESPONSE_ACCEPT, NULL);
+    GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    GtkWidget *grid = gtk_grid_new();
+    GtkWidget *target = gtk_spin_button_new_with_range(1, total_chars > 0 ? total_chars : 1, 1);
+    GtkWidget *shift = gtk_check_button_new_with_label("Allow 1px shift");
+    GtkWidget *iterations = gtk_spin_button_new_with_range(0, 100, 1);
+
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(target),
+        app->char_count > 0 && app->char_count <= total_chars ? app->char_count : 1);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(shift), TRUE);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(iterations), 4);
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
+    gtk_container_set_border_width(GTK_CONTAINER(grid), 12);
+    gtk_grid_attach(GTK_GRID(grid), gtk_label_new("Target characters:"), 0, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), target, 1, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), shift, 0, 1, 2, 1);
+    gtk_grid_attach(GTK_GRID(grid), gtk_label_new("Lloyd iterations:"), 0, 2, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), iterations, 1, 2, 1, 1);
+    gtk_container_add(GTK_CONTAINER(content), grid);
+    gtk_widget_show_all(dialog);
+
+    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+        SetupReduceChars(app,
+            gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(target)),
+            gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(shift)),
+            gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(iterations)));
+    }
+    gtk_widget_destroy(dialog);
+}
+
 typedef struct {
     GtkWidget *width;
     GtkWidget *height;
@@ -1487,6 +1524,9 @@ static void BuildMenuBar(Sleber *app, GtkWidget *container) {
     g_signal_connect(size_new_item, "activate", G_CALLBACK(OnSizeNewActivate), app);
     gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), size_new_item);
     gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), mode_menu_item);
+    GtkWidget *reduce_chars_item = gtk_menu_item_new_with_label("Reduce Characters");
+    g_signal_connect(reduce_chars_item, "activate", G_CALLBACK(OnReduceCharsActivate), app);
+    gtk_menu_shell_append(GTK_MENU_SHELL(edit_menu), reduce_chars_item);
     GtkWidget *snap_to_grid_item = gtk_check_menu_item_new_with_label("Snap to Grid");
     gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(snap_to_grid_item), app->snap_to_grid);
     g_signal_connect(snap_to_grid_item, "toggled", G_CALLBACK(OnSnapToGridActivate), app);

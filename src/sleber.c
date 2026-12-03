@@ -1768,6 +1768,16 @@ void UICanvasMouseMove(Sleber* app, I32Point p) {
 	}
 }
 
+void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int lloyd_iterations) {
+	(void)app;
+	(void)target_chars;
+	(void)allow_1px_shift;
+	(void)lloyd_iterations;
+
+	// TODO: Hook up ReduceChars from here
+}
+
+
 /* ---- App lifecycle ---- */
 
 Sleber* AppNew(void) {

@@ -19,6 +19,7 @@ ColorLab RGB8ToLab(uint8_t r, uint8_t g, uint8_t b);
 ColorLab ColorToLab(uint8_t color);
 uint32_t LabDistance(ColorLab lab1, ColorLab lab2);
 int ColorDistance(int col_a, int col_b);
+const float* GetColorDistFloat();
 uint32_t ColorDistanceLab(int col, ColorLab lab);
 
 #endif
