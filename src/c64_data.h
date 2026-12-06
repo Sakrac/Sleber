@@ -2,6 +2,7 @@
 #define _C64_DATA_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 typedef union {
 	uint8_t bytes[8];
@@ -10,7 +11,10 @@ typedef union {
 
 typedef struct {
 	C64Char* chars;
-	uint8_t* screen;
+	union {
+		uint8_t* screen;
+		uint32_t* screen32;
+	};
 	uint8_t* colors; // NULL for bitmap
 	int numChars;
 	int screenSize;
@@ -22,6 +26,7 @@ typedef struct {
 int CountC64Chars(const uint8_t* types, int width, int height, int stride);
 
 // build the binary data for exporting
-C64ExportData CreateC64CharData(uint8_t mode, const uint8_t* pixels, const uint8_t* types, int width, int height);
+C64ExportData CreateC64CharData(uint8_t mode, const uint8_t* pixels, const uint8_t* types, int width, int height, bool screen8bit);
+void FreeC64CharData(C64ExportData data);
 
 #endif // _C64_DATA_H

@@ -11,6 +11,7 @@
 #include "convert.h"
 #include "gpx_load.h"
 #include "c64_data.h"
+#include "char_reduce.h"
 
 #define PALETTE_HOVER_MARGIN 3
 #define PALETTE_HOVER_HIRES_WIDTH 20
@@ -1775,6 +1776,66 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 	(void)lloyd_iterations;
 
 	// TODO: Hook up ReduceChars from here
+	C64ExportData data = CreateC64CharData(app->screen_mode, app->pixels, app->pixels_info, app->width, app->height, false);
+
+	if (data.chars == NULL) {
+		return;
+	}
+
+	ReduceConfig config = {
+		.width = data.charsWide,
+		.height = data.charsHigh,
+		.target_chars = target_chars,
+		.mode = app->screen_mode == SCREEN_MODE_CHAR_MIXED ? MODE_MIXED :
+			(app->wide_pixels ? MODE_MULTICOLOR : MODE_HIRES),
+		.shared_colors = { app->shared_colors[0], app->shared_colors[1], app->shared_colors[2], app->shared_colors[3] },
+		.allow_1px_shift = allow_1px_shift,
+		.allow_color_swap = false,
+		.is_ecm = app->screen_mode == SCREEN_MODE_ECBM,
+		.lloyd_iterations = lloyd_iterations };
+
+	uint8_t* out_chars = calloc(target_chars, sizeof(uint8_t) * 8);
+	int result = ReduceChars(data.chars->bytes, data.screen32, data.colors, NULL, NULL,
+		&config, out_chars);
+	(result);
+
+
+	LockMutex(&app->canvas_mutex);
+	uint8_t* pixels = app->pixels;
+	uint8_t* types = app->pixels_info;
+	const int width = app->width;
+	const uint32_t* screen = data.screen32;
+	const uint8_t* color = data.colors;
+	const uint8_t bg = app->shared_colors[0] & 0xf;
+	switch (app->screen_mode) {
+		case SCREEN_MODE_CHAR:
+			for (int y = 0; y < data.charsHigh; ++y) {
+				for (int x = 0; x < data.charsWide; ++x) {
+					const uint32_t chr_idx = *screen++;
+					if (chr_idx < (uint32_t)result) {
+						uint8_t* pix = pixels + y * 8 * width + x * 8;
+						uint8_t* tp = types + y * 8 * width + x * 8;
+						const uint8_t fg = (*color++) & 0xf;
+						const uint8_t* chr = out_chars + chr_idx * 8;
+						for (int cy = 0; cy < 8; ++cy) {
+							const uint8_t byt = *chr++;
+							for (int cx = 0; cx < 8; ++cx) {
+								uint8_t b = (byt >> (7 - x)) & 1;
+								pix[cx] = b ? fg : bg;
+								tp[cx] = b;
+							}
+							pix += width;
+							tp += width;
+						}
+					}
+				}
+			}
+			break;
+	}
+	UnlockMutex(&app->canvas_mutex);
+	FreeC64CharData(data);
+	free(out_chars);
+
 }
 
 

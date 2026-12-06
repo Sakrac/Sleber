@@ -258,7 +258,7 @@ static double SynthOptimalChar(Cluster *cl, const CellContext *cells,
 static void AddCharToCluster(Cluster *cl, int cell_idx) {
 	if (cl->cell_count == cl->cell_cap) {
 		int new_cell_cap = cl->cell_cap ? cl->cell_cap * 2 : 8;
-		int* new_cell_indices = realloc(cl->cell_indices, cl->cell_cap * sizeof(int));
+		int* new_cell_indices = realloc(cl->cell_indices, new_cell_cap * sizeof(int));
 		if (new_cell_indices == NULL) { return; }
 		cl->cell_cap = new_cell_cap;
 		cl->cell_indices = new_cell_indices;
