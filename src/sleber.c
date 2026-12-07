@@ -1795,7 +1795,7 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 		.lloyd_iterations = lloyd_iterations };
 
 	uint8_t* out_chars = calloc(target_chars, sizeof(uint8_t) * 8);
-	int result = ReduceChars(data.chars->bytes, data.screen32, data.colors, NULL, NULL,
+	int result = CharReduce2(data.chars->bytes, data.screen32, data.colors, NULL, NULL,
 		&config, out_chars);
 	(result);
 

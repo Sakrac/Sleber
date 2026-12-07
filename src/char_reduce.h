@@ -22,7 +22,8 @@ typedef struct {
     int lloyd_iterations;       /* Post-merge refinement passes (e.g., 4) */
 } ReduceConfig;
 
-int ReduceChars( const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
+int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram, uint8_t* opt_color1, uint8_t* opt_color2, const ReduceConfig* cfg, uint8_t* out_charset);
+int ReduceChars(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 	uint8_t* opt_color1, uint8_t* opt_color2, const ReduceConfig* cfg, uint8_t* out_charset);
 
 #endif

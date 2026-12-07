@@ -4,6 +4,99 @@
 #include <float.h>
 #include "palette.h"
 
+// attempt #2
+
+// hires first
+
+typedef struct {
+	uint64_t bits;
+	uint32_t index;
+	float weight;
+	uint8_t bit_count;
+} CharSum;
+
+static uint32_t CountBits4(const uint8_t v) {
+	return (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1) + ((v >> 3) & 1);
+}
+
+static uint32_t CountBits8(const uint8_t v) {
+	return CountBits4(v&0xf) + CountBits4(v>>4);
+}
+
+static uint32_t CountBits16(const uint16_t v) {
+	return CountBits8((uint8_t)v) + CountBits8((uint8_t)(v >> 8));
+}
+
+static uint32_t CountBits32(const uint32_t v) {
+	return CountBits16((uint16_t)v) + CountBits16((uint16_t)(v >> 16));
+}
+
+static uint32_t CountBits64(const uint64_t v) {
+	return CountBits32((uint32_t)v) + CountBits32((uint32_t)(v >> 32));
+}
+
+int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
+	uint8_t* opt_color1, uint8_t* opt_color2, const ReduceConfig* cfg, uint8_t* out_charset)
+{
+	(void)out_charset;
+	(void)opt_color1;
+	(void)opt_color2;
+
+	const uint64_t* chars64 = (const uint64_t*)charset;
+	uint32_t sw = cfg->width, sh = cfg->height;
+	uint8_t bg = cfg->shared_colors[0] & 0xf;
+
+	// find maximum char index in screen
+	uint32_t max_chars = 0;
+	for(uint32_t s=0, n= sw*sh; s<n; ++s) {
+		if(screen[s] > max_chars) max_chars = screen[s] + 1;
+	}
+
+	// allocate maximum number of unique chars
+	CharSum* sums = calloc(max_chars, sizeof(CharSum));
+	if (sums == NULL) { return 0; }
+	uint32_t* idx2chr = malloc(max_chars * sizeof(uint32_t));
+	if (idx2chr == NULL) { free(sums); return 0; }
+	uint32_t count = 0;
+
+	memset(idx2chr, 0xff, max_chars * sizeof(uint32_t));
+
+	for (uint32_t sy = 0; sy < sh; ++sy) {
+		for (uint32_t sx = 0; sx < sw; ++sx) {
+			uint32_t sp = sy * sw + sx;
+			uint32_t idx = screen[sp];
+			uint32_t char_idx = idx2chr[idx];
+			if (char_idx == 0xffffffff) {
+				for (uint32_t u = 0; u < count; ++u) {
+					if (sums[u].index == idx) {
+						char_idx = u;
+						break;
+					}
+				}
+				if (char_idx == 0xffffffff) {
+					char_idx = count++;
+					idx2chr[idx] = char_idx;
+					sums[char_idx] = (CharSum){
+							.bits = chars64[idx],
+							.index = idx,
+							.weight = 0.0f,
+							.bit_count = (uint8_t)CountBits64(chars64[idx]) };
+				}
+			}
+			if (char_idx > max_chars) { continue; }
+			// calculate the weight based on the color delta and amount I guess
+			uint8_t bit_count = sums[char_idx].bit_count;
+			int dist = ColorDistance(color_ram[sp] & 0xf, bg);
+			int base = (bit_count & 0x20) ? (0x3f - bit_count) : bit_count;
+			sums[char_idx].weight += bit_count ? ((dist * base)>>8) : 2048;
+		}
+	}
+	return 0;
+}
+
+
+// the work below was a horrible mistake, another AI setback. I should know by now not to trust it.
+
 typedef struct {
 	uint8_t palette[4];
 	uint8_t num_colors;
