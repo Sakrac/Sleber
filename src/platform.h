@@ -70,6 +70,36 @@ typedef GtkWidget* WindowContext;
 #define DEBUG_ASSERT(condition, ...) ((void)0)
 #endif
 
+#include <stdint.h>
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
+
+static inline int bitcount64(uint64_t x) {
+#if defined(__clang__) || defined(__GNUC__)
+	// Covers GCC, Linux Clang, Apple Clang (macOS), MinGW, and Clang-cl
+	return __builtin_popcountll(x);
+
+#elif defined(_MSC_VER)
+	// Covers MSVC on Windows
+#if defined(_M_X64) || defined(_M_ARM64)
+	return (int)__popcnt64(x);
+#else
+	// 32-bit Windows (x86 / ARM32) fallback using two 32-bit intrinsics
+	return (int)(__popcnt((uint32_t)x) + __popcnt((uint32_t)(x >> 32)));
+#endif
+
+#else
+	// Portable SWAR (SIMD Within A Register) fallback for unknown compilers
+	x = x - ((x >> 1) & 0x5555555555555555ULL);
+	x = (x & 0x3333333333333333ULL) + ((x >> 2) & 0x3333333333333333ULL);
+	x = (x + (x >> 4)) & 0x0F0F0F0F0F0F0F0FULL;
+	return (int)((x * 0x0101010101010101ULL) >> 56);
+#endif
+}
+
+
 typedef struct { int32_t x, y; } I32Point;
 typedef struct { uint16_t x, y; } I16Vec2;
 typedef struct { uint16_t x, y, w, h; } Area;

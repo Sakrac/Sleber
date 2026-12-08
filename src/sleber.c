@@ -1820,7 +1820,7 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 						for (int cy = 0; cy < 8; ++cy) {
 							const uint8_t byt = *chr++;
 							for (int cx = 0; cx < 8; ++cx) {
-								uint8_t b = (byt >> (7 - x)) & 1;
+								uint8_t b = (byt >> (7 - cx)) & 1;
 								pix[cx] = b ? fg : bg;
 								tp[cx] = b;
 							}

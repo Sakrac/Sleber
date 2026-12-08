@@ -3,6 +3,7 @@
 #include <string.h>
 #include <float.h>
 #include "palette.h"
+#include "platform.h"
 
 // attempt #2
 
@@ -10,35 +11,24 @@
 
 typedef struct {
 	uint64_t bits;
-	uint32_t index;
-	float weight;
-	uint8_t bit_count;
+	uint32_t index:24;
+	uint32_t bit_count:8;
+	uint32_t weight;
 } CharSum;
 
-static uint32_t CountBits4(const uint8_t v) {
-	return (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1) + ((v >> 3) & 1);
-}
-
-static uint32_t CountBits8(const uint8_t v) {
-	return CountBits4(v&0xf) + CountBits4(v>>4);
-}
-
-static uint32_t CountBits16(const uint16_t v) {
-	return CountBits8((uint8_t)v) + CountBits8((uint8_t)(v >> 8));
-}
-
-static uint32_t CountBits32(const uint32_t v) {
-	return CountBits16((uint16_t)v) + CountBits16((uint16_t)(v >> 16));
-}
-
 static uint32_t CountBits64(const uint64_t v) {
-	return CountBits32((uint32_t)v) + CountBits32((uint32_t)(v >> 32));
+	return (uint32_t)bitcount64(v);
+}
+
+static int SortSums(const void *a, const void *b) {
+	const CharSum* ca = (const CharSum*)a;
+	const CharSum* cb = (const CharSum*)b;
+	return (int)(cb->weight - ca->weight);
 }
 
 int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 	uint8_t* opt_color1, uint8_t* opt_color2, const ReduceConfig* cfg, uint8_t* out_charset)
 {
-	(void)out_charset;
 	(void)opt_color1;
 	(void)opt_color2;
 
@@ -79,19 +69,85 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 					sums[char_idx] = (CharSum){
 							.bits = chars64[idx],
 							.index = idx,
-							.weight = 0.0f,
+							.weight = 0,
 							.bit_count = (uint8_t)CountBits64(chars64[idx]) };
 				}
 			}
 			if (char_idx > max_chars) { continue; }
 			// calculate the weight based on the color delta and amount I guess
-			uint8_t bit_count = sums[char_idx].bit_count;
+			uint32_t bit_count = sums[char_idx].bit_count;
 			int dist = ColorDistance(color_ram[sp] & 0xf, bg);
-			int base = (bit_count & 0x20) ? (0x3f - bit_count) : bit_count;
-			sums[char_idx].weight += bit_count ? ((dist * base)>>8) : 2048;
+			int base = (bit_count & 0x20) ? (0x40 - bit_count) : bit_count;
+
+			uint32_t m = (dist * base + 0x3f)>>6;
+			uint64_t w = (uint64_t)sums[char_idx].weight + (bit_count ? m : (64<<16));
+			sums[char_idx].weight = w < 0xffffffff ? (uint32_t)w : 0xffffffff;
 		}
 	}
-	return 0;
+	if (count > max_chars) { count = max_chars; }
+	free(idx2chr);
+
+	qsort(sums, count, sizeof(CharSum), SortSums);
+
+	while(count > (uint32_t)cfg->target_chars) {
+		--count;
+		uint32_t idx = sums[count].index;
+		uint64_t bits = sums[count].bits;
+		// find the next best char to merge with
+		uint32_t best_idx = 0xffffffff;
+		uint32_t best_match = 0xffffffff;
+
+		for(uint32_t i=0; i<count; ++i) {
+			if(i >= max_chars || sums[i].index == idx) { continue; }
+			uint64_t differ = sums[i].bits ^ bits;
+			uint32_t merged_count = bitcount64(differ);
+			if(merged_count < best_match) {
+				best_idx = i;
+				best_match = merged_count;
+			}
+		}
+
+		if(best_idx != 0xffffffff) {
+			// replace in the screen
+			uint32_t replace_idx = sums[best_idx].index;
+			for(uint32_t sp = 0, sn = sw * sh; sp<sn; ++sp) {
+				if(screen[sp] == idx) {
+					screen[sp] = replace_idx;
+				}
+			}
+
+			// merge the two chars
+			sums[best_idx].bits |= bits;
+			sums[best_idx].weight += sums[count].weight;
+		}
+	}
+
+	uint32_t* used_chars = calloc(max_chars, sizeof(uint32_t));
+	if (used_chars == NULL) { return 0; }
+
+	for(uint32_t sp=0, sn=sw*sh; sp<sn; ++sp) {
+		uint32_t idx = screen[sp];
+		if(idx < max_chars) {
+			used_chars[idx] = 1;
+		}
+	}
+	uint32_t chr_idx = 0;
+	uint64_t* out_chars64 = (uint64_t*)out_charset;
+	for(uint32_t i=0; i<max_chars; ++i) {
+		if(used_chars[i]) {
+			out_chars64[chr_idx] = chars64[sums[i].index];
+			used_chars[i] = chr_idx++;
+		}
+	}
+	free(sums);
+
+	for (uint32_t sp = 0, sn = sw * sh; sp < sn; ++sp) {
+		uint32_t idx = screen[sp];
+		screen[sp] = idx < max_chars ? used_chars[idx] : 0;
+	}
+	free(used_chars);
+
+	return count;
 }
 
 
