@@ -39,7 +39,7 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 	// find maximum char index in screen
 	uint32_t max_chars = 0;
 	for(uint32_t s=0, n= sw*sh; s<n; ++s) {
-		if(screen[s] > max_chars) max_chars = screen[s] + 1;
+		if(screen[s] >= max_chars) max_chars = screen[s] + 1;
 	}
 
 	// allocate maximum number of unique chars
@@ -76,7 +76,7 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 			if (char_idx > max_chars) { continue; }
 			// calculate the weight based on the color delta and amount I guess
 			uint32_t bit_count = sums[char_idx].bit_count;
-			int dist = ColorDistance(color_ram[sp] & 0xf, bg);
+			int dist = ColorDistance(color_ram[sp] & 0xf, opt_color1 ? opt_color1[sp] : bg);
 			int base = (bit_count & 0x20) ? (0x40 - bit_count) : bit_count;
 
 			uint32_t m = (dist * base + 0x3f)>>6;
@@ -134,15 +134,20 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 	uint32_t chr_idx = 0;
 	uint64_t* out_chars64 = (uint64_t*)out_charset;
 	for(uint32_t i=0; i<max_chars; ++i) {
-		if(used_chars[i]) {
-			out_chars64[chr_idx] = chars64[sums[i].index];
-			used_chars[i] = chr_idx++;
+		uint32_t index = sums[i].index;
+		if(used_chars[index] == 1) {
+			out_chars64[chr_idx] = chars64[index];
+			used_chars[index] = chr_idx++;
+		} else {
+			used_chars[index] = 0xffffffff;
 		}
 	}
+
 	free(sums);
 
 	for (uint32_t sp = 0, sn = sw * sh; sp < sn; ++sp) {
 		uint32_t idx = screen[sp];
+
 		screen[sp] = idx < max_chars ? used_chars[idx] : 0;
 	}
 	free(used_chars);

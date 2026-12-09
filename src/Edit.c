@@ -412,6 +412,10 @@ static bool CheckAndAddUndoArea(Sleber* app, Area changeArea, bool addStop) {
 	return true;
 }
 
+void AddUndoScreen(Sleber* app) {
+	CheckAndAddUndoArea(app, ToArea(0, 0, app->width, app->height), true);
+}
+
 static void UpdateChangeActions(Sleber* app) {
 	if (sNumChangeActions > 0) {
 		uint8_t Skip[MAX_CHANGE_ACTIONS>>3] = { 0 };

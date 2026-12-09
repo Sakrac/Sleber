@@ -8,6 +8,7 @@ struct CellColsMC { uint8_t bg, fg, m0, m1; };
 
 void DoUndo(Sleber* app, bool frame, bool redo);
 void AddUndoScreenMode(Sleber* app, bool redo);
+void AddUndoScreen(Sleber* app);
 void SetScreenMode(Sleber* app, uint8_t mode);
 void SetScreenModeLocked(Sleber* app, uint8_t mode);
 bool ApplyCanvasSettings(Sleber* app, int width, int height, uint8_t mode,

@@ -1794,12 +1794,33 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 		.is_ecm = app->screen_mode == SCREEN_MODE_ECBM,
 		.lloyd_iterations = lloyd_iterations };
 
+	uint8_t* colors = data.colors;
+	uint8_t* colors_bg = NULL;
+	switch(app->screen_mode) {
+		case SCREEN_MODE_CHAR:
+			break;
+		case SCREEN_MODE_CHAR_MULTICOLOR:
+		case SCREEN_MODE_CHAR_MIXED:
+		case SCREEN_MODE_BITMAP_MULTICOLOR:
+		case SCREEN_MODE_SPRITE:
+		case SCREEN_MODE_SPRITE_MULTICOLOR:
+		case SCREEN_MODE_ECBM:
+			break;
+		case SCREEN_MODE_BITMAP:
+
+
+
+		default:
+			return;
+	}
+
+
 	uint8_t* out_chars = calloc(target_chars, sizeof(uint8_t) * 8);
-	int result = CharReduce2(data.chars->bytes, data.screen32, data.colors, NULL, NULL,
+	int result = CharReduce2(data.chars->bytes, data.screen32, colors, colors_bg, NULL,
 		&config, out_chars);
-	(result);
+//	(result);
 
-
+//	(void)config;
 	LockMutex(&app->canvas_mutex);
 	uint8_t* pixels = app->pixels;
 	uint8_t* types = app->pixels_info;
@@ -1817,6 +1838,7 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 						uint8_t* tp = types + y * 8 * width + x * 8;
 						const uint8_t fg = (*color++) & 0xf;
 						const uint8_t* chr = out_chars + chr_idx * 8;
+//						const uint8_t* chr = data.chars->bytes + chr_idx * 8;
 						for (int cy = 0; cy < 8; ++cy) {
 							const uint8_t byt = *chr++;
 							for (int cx = 0; cx < 8; ++cx) {
@@ -1832,6 +1854,8 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 			}
 			break;
 	}
+	AddUndoScreen(app);
+
 	UnlockMutex(&app->canvas_mutex);
 	FreeC64CharData(data);
 	free(out_chars);

@@ -145,6 +145,34 @@ C64CharData CreateC64MixedCharData(const uint8_t* types, int width, int height) 
 	return (C64CharData){chars, numChars};
 }
 
+C64ExportData BuildC64BitmapData(const uint8_t* pixels, const uint8_t* types, int width, int height) {
+	(void)pixels;
+	C64ExportData data = {0};
+	data.chars = (C64Char*)malloc((width / 8) * (height / 8) * sizeof(C64Char));
+	if (!data.chars) { return data; }
+	data.numChars = (width / 8) * (height / 8);
+	data.screen = (uint8_t*)calloc(data.numChars, sizeof(uint8_t));
+	data.charsWide = width / 8;
+	data.charsHigh = height / 8;
+
+	const uint8_t* row = types;
+	for(int y = 0; y < data.charsHigh; y++) {
+		for(int x = 0; x < data.charsWide; x++) {
+			C64Char current = { 0 };
+			for(int py=0; py<8; py++) {
+				uint8_t b = 0;
+				for(int px=0; px<8; px++) {
+				}
+				current.bytes[py] = b;
+			}
+			data.chars[y * data.charsWide + x] = current;
+		}
+		row += width * 8;
+	}
+	
+	return data;
+}
+
 C64ExportData BuildC64CharData(const uint8_t* pixels, const uint8_t* types, int width, int height, bool screen8bit) {
 	C64CharData data = CreateC64SingleColorData(types, width, height);
 	if (!data.chars) { return (C64ExportData) { 0 }; }
