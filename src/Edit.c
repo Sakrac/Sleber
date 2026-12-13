@@ -892,15 +892,14 @@ static bool ChangeTypedColorMatch(Sleber* app, uint8_t new_color, uint8_t prev_c
 	return changed;
 }
 
-struct CellCols GetCellColsAt(Sleber* app, int x, int y) {
+struct CellCols GetCellColsAtBuf(const uint8_t* pixels, const uint8_t* pixels_info, int width, int height, int x, int y) {
 	struct CellCols cols = { 0xff, 0xff };
-	if (x < 0 || x >= app->width || y < 0 || y >= app->height) { return cols; }
-
-	int stride = app->width;
+	if (x < 0 || x >= width || y < 0 || y >= height) { return cols; }
+	int stride = width;
 	int cx = x & ~7, cy = y & ~7;
-	int cw = MIN(8, app->width - cx), ch = MIN(8, app->height - cy);
-	uint8_t* char_pixel = app->pixels + (cy * stride + cx);
-	uint8_t* type_pixel = app->pixels_info + (cy * stride + cx);
+	int cw = MIN(8, width - cx), ch = MIN(8, height - cy);
+	const uint8_t* char_pixel = pixels + (cy * stride + cx);
+	const uint8_t* type_pixel = pixels_info + (cy * stride + cx);
 	for (int chr_y = 0; chr_y < ch; ++chr_y) {
 		for (int chr_x = 0; chr_x < cw; ++chr_x) {
 			if (type_pixel[chr_x] == GPX_PIXEL_BG && cols.bg == 0xff) {
@@ -914,6 +913,10 @@ struct CellCols GetCellColsAt(Sleber* app, int x, int y) {
 		type_pixel += stride;
 	}
 	return cols;
+}
+
+struct CellCols GetCellColsAt(Sleber* app, int x, int y) {
+	return GetCellColsAtBuf(app->pixels, app->pixels_info, app->width, app->height, x, y);
 }
 
 struct CellCols GetSpriteColsAt(Sleber* app, int x, int y) {

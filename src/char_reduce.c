@@ -57,8 +57,9 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 			uint32_t idx = screen[sp];
 			uint32_t char_idx = idx2chr[idx];
 			if (char_idx == 0xffffffff) {
+				uint64_t mask = chars64[idx];
 				for (uint32_t u = 0; u < count; ++u) {
-					if (sums[u].index == idx) {
+					if (sums[u].index == idx || sums[u].bits == mask) {
 						char_idx = u;
 						break;
 					}
@@ -67,10 +68,10 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 					char_idx = count++;
 					idx2chr[idx] = char_idx;
 					sums[char_idx] = (CharSum){
-							.bits = chars64[idx],
+							.bits = mask,
 							.index = idx,
 							.weight = 0,
-							.bit_count = (uint8_t)CountBits64(chars64[idx]) };
+							.bit_count = (uint8_t)CountBits64(mask) };
 				}
 			}
 			if (char_idx > max_chars) { continue; }

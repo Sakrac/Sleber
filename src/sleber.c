@@ -1796,6 +1796,7 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 
 	uint8_t* colors = data.colors;
 	uint8_t* colors_bg = NULL;
+	uint32_t* screen = data.screen32;
 	switch(app->screen_mode) {
 		case SCREEN_MODE_CHAR:
 			break;
@@ -1807,7 +1808,18 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 		case SCREEN_MODE_ECBM:
 			break;
 		case SCREEN_MODE_BITMAP:
-
+			colors = (uint8_t*)malloc((size_t)(data.charsWide * data.charsHigh));
+			colors_bg = (uint8_t*)malloc((size_t)(data.charsWide * data.charsHigh));
+			screen = (uint32_t*)malloc((size_t)(data.charsWide * data.charsHigh * sizeof(uint32_t)));
+			for(int y = 0; y < data.charsHigh; ++y) {
+				for(int x = 0; x < data.charsWide; ++x) {
+					uint8_t col = (uint8_t)data.screen[y * data.charsWide + x];
+					colors[y * data.charsWide + x] = col>>4;
+					colors_bg[y * data.charsWide + x] = col & 0xf;
+					screen[y * data.charsWide + x] = y * data.charsWide + x;
+				}
+			}
+			break;
 
 
 		default:
@@ -1816,7 +1828,10 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 
 
 	uint8_t* out_chars = calloc(target_chars, sizeof(uint8_t) * 8);
-	int result = CharReduce2(data.chars->bytes, data.screen32, colors, colors_bg, NULL,
+	if (!out_chars) {
+		return;
+	}
+	int result = CharReduce2(data.chars->bytes, screen, colors, colors_bg, NULL,
 		&config, out_chars);
 //	(result);
 
@@ -1825,11 +1840,11 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 	uint8_t* pixels = app->pixels;
 	uint8_t* types = app->pixels_info;
 	const int width = app->width;
-	const uint32_t* screen = data.screen32;
-	const uint8_t* color = data.colors;
-	const uint8_t bg = app->shared_colors[0] & 0xf;
+//	const uint32_t* screen = data.screen32;
 	switch (app->screen_mode) {
-		case SCREEN_MODE_CHAR:
+		case SCREEN_MODE_CHAR: {
+			const uint8_t* color = colors;
+			const uint8_t bg = app->shared_colors[0] & 0xf;
 			for (int y = 0; y < data.charsHigh; ++y) {
 				for (int x = 0; x < data.charsWide; ++x) {
 					const uint32_t chr_idx = *screen++;
@@ -1852,6 +1867,40 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 					}
 				}
 			}
+			break;
+		}
+		case SCREEN_MODE_BITMAP:
+			uint8_t* c1 = colors, *c0 = colors_bg;
+			uint32_t* sp = screen;
+			uint8_t* pix_row = pixels,*typ_row = types;
+			for (int y = 0; y < data.charsHigh; ++y) {
+				uint8_t* pix_chr = pix_row, * typ_chr = typ_row;
+				for (int x = 0; x < data.charsWide; ++x) {
+					const uint32_t chr_idx = *sp++;
+					if (chr_idx < (uint32_t)result) {
+						const uint8_t* chr = out_chars + chr_idx * 8;
+						const uint8_t bg = (*c0++) & 0xf;
+						const uint8_t fg = (*c1++) & 0xf;
+						uint8_t* pix = pix_chr;
+						uint8_t* tp = typ_chr;
+						for (int cy = 0; cy < 8; ++cy) {
+							uint8_t byt = *chr++;
+							for (int cx = 0; cx < 8; ++cx) {
+								uint8_t b = (byt >> (7 - cx)) & 1;
+								pix[cx] = b ? fg : bg;
+								tp[cx] = b;
+							}
+							pix += width;
+							tp += width;
+						}
+					}
+					pix_chr += 8; typ_chr += 8;
+				}
+				pix_row += width * 8; typ_row += width * 8;
+			}
+			free(screen);
+			free(colors);
+			free(colors_bg);
 			break;
 	}
 	AddUndoScreen(app);

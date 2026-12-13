@@ -1,5 +1,6 @@
 #include "c64_data.h"
 #include "sleber.h"
+#include "Edit.h"
 
 typedef union {
 	uint8_t bytes[63];
@@ -158,12 +159,17 @@ C64ExportData BuildC64BitmapData(const uint8_t* pixels, const uint8_t* types, in
 	const uint8_t* row = types;
 	for(int y = 0; y < data.charsHigh; y++) {
 		for(int x = 0; x < data.charsWide; x++) {
+			const uint8_t* col = row + x * 8;
 			C64Char current = { 0 };
+			struct CellCols cols = GetCellColsAtBuf(pixels, types, width, height, x * 8, y * 8);
+			data.screen[x + y * data.charsWide] = (cols.bg & 0xf) | ((cols.fg & 0xf) << 4);
 			for(int py=0; py<8; py++) {
 				uint8_t b = 0;
 				for(int px=0; px<8; px++) {
+					b = (b << 1) | (col[px] & 1);
 				}
 				current.bytes[py] = b;
+				col += width;
 			}
 			data.chars[y * data.charsWide + x] = current;
 		}
@@ -274,10 +280,10 @@ C64ExportData CreateC64CharData(uint8_t mode, const uint8_t* pixels, const uint8
 	switch(mode) {
 		case SCREEN_MODE_CHAR:
 			return BuildC64CharData(pixels, types, width, height, screen8bit);
-			break;
 		case SCREEN_MODE_CHAR_MIXED:
 			return BuildC64MixedCharData(pixels, types, width, height, screen8bit);
-			break;
+		case SCREEN_MODE_BITMAP:
+			return BuildC64BitmapData(pixels, types, width, height);
 		case SCREEN_MODE_CHAR_MULTICOLOR:
 		default:
 			break;
