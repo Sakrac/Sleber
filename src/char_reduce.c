@@ -51,15 +51,16 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 
 	memset(idx2chr, 0xff, max_chars * sizeof(uint32_t));
 
+	uint32_t pos = 0;
 	for (uint32_t sy = 0; sy < sh; ++sy) {
 		for (uint32_t sx = 0; sx < sw; ++sx) {
-			uint32_t sp = sy * sw + sx;
-			uint32_t idx = screen[sp];
+			uint32_t idx = screen[pos];
 			uint32_t char_idx = idx2chr[idx];
 			if (char_idx == 0xffffffff) {
 				uint64_t mask = chars64[idx];
 				for (uint32_t u = 0; u < count; ++u) {
 					if (sums[u].index == idx || sums[u].bits == mask) {
+						screen[pos] = sums[u].index;
 						char_idx = u;
 						break;
 					}
@@ -77,12 +78,13 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 			if (char_idx > max_chars) { continue; }
 			// calculate the weight based on the color delta and amount I guess
 			uint32_t bit_count = sums[char_idx].bit_count;
-			int dist = ColorDistance(color_ram[sp] & 0xf, opt_color1 ? opt_color1[sp] : bg);
+			int dist = ColorDistance(color_ram[pos] & 0xf, opt_color1 ? opt_color1[pos] : bg);
 			int base = (bit_count & 0x20) ? (0x40 - bit_count) : bit_count;
 
 			uint32_t m = (dist * base + 0x3f)>>6;
-			uint64_t w = (uint64_t)sums[char_idx].weight + (bit_count ? m : (64<<16));
+			uint64_t w = (uint64_t)sums[char_idx].weight + (bit_count ? m : (128<<16));
 			sums[char_idx].weight = w < 0xffffffff ? (uint32_t)w : 0xffffffff;
+			++pos;
 		}
 	}
 	if (count > max_chars) { count = max_chars; }
@@ -116,9 +118,6 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 					screen[sp] = replace_idx;
 				}
 			}
-
-			// merge the two chars
-			sums[best_idx].bits |= bits;
 			sums[best_idx].weight += sums[count].weight;
 		}
 	}
@@ -137,7 +136,7 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 	for(uint32_t i=0; i<max_chars; ++i) {
 		uint32_t index = sums[i].index;
 		if(used_chars[index] == 1) {
-			out_chars64[chr_idx] = chars64[index];
+			out_chars64[chr_idx] = sums[i].bits;
 			used_chars[index] = chr_idx++;
 		} else {
 			used_chars[index] = 0xffffffff;
