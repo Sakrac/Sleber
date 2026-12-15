@@ -1853,7 +1853,6 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 						uint8_t* tp = types + y * 8 * width + x * 8;
 						const uint8_t fg = (*color++) & 0xf;
 						const uint8_t* chr = out_chars + chr_idx * 8;
-//						const uint8_t* chr = data.chars->bytes + chr_idx * 8;
 						for (int cy = 0; cy < 8; ++cy) {
 							const uint8_t byt = *chr++;
 							for (int cx = 0; cx < 8; ++cx) {
@@ -1866,6 +1865,42 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 						}
 					}
 				}
+			}
+			break;
+		}
+		case SCREEN_MODE_CHAR_MULTICOLOR: {
+			uint8_t* pix_row = pixels, * typ_row = types;
+			uint32_t pos = 0;
+			const uint8_t bg = app->shared_colors[0] & 0xf;
+			const uint8_t m0 = app->shared_colors[1] & 0xf;
+			const uint8_t m1 = app->shared_colors[2] & 0xf;
+			for (int y = 0; y < data.charsHigh; ++y) {
+				uint8_t* pix_chr = pix_row, * typ_chr = typ_row;
+				for (int x = 0; x < data.charsWide; ++x) {
+					const uint32_t chr_idx = screen[pos];
+					if (chr_idx < (uint32_t)result) {
+						const uint8_t* chr = out_chars + chr_idx * 8;
+						const uint8_t fg = colors[pos] & 0xf;
+						uint8_t* pix = pix_chr;
+						uint8_t* tp = typ_chr;
+						for (int cy = 0; cy < 8; ++cy) {
+							uint8_t byt = *chr++;
+							for (int cx = 0; cx < 8; cx += 2) {
+								uint8_t b = (byt >> (6 - cx)) & 3;
+								uint8_t c = b == 0 ? bg : (b == 1 ? fg : (b == 2 ? m0 : m1));
+								pix[cx] = c;
+								pix[cx+1] = c;
+								tp[cx] = b;
+								tp[cx+1] = b;
+							}
+							pix += width;
+							tp += width;
+						}
+					}
+					pix_chr += 8; typ_chr += 8;
+					++pos;
+				}
+				pix_row += width * 8; typ_row += width * 8;
 			}
 			break;
 		}

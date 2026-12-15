@@ -99,6 +99,34 @@ C64CharData CreateC64SingleColorData(const uint8_t* types, int width, int height
 	return (C64CharData){chars, numChars};
 }
 
+C64CharData CreateC64MultiColorData(const uint8_t* types, int width, int height) {
+	int charsWide = width / 8;
+	int charsHigh = height / 8;
+	int numChars = charsWide * charsHigh;
+	C64Char* chars = (C64Char*)malloc(numChars * sizeof(C64Char));
+	if (!chars) { return (C64CharData) { 0 }; }
+
+	C64Char* ch = chars;
+	for (int y = 0; y < charsHigh; y++) {
+		const uint8_t* t = types + y * width * 8;
+		for (int x = 0; x < charsWide; x++) {
+			const uint8_t* row = t;
+			for (int py = 0; py < 8; py++) {
+				uint8_t b = 0;
+				for (int px = 0; px < 8; px+=2) {
+					b |= (*row & 3) << (6 - px);
+					row += 2;
+				}
+				ch->bytes[py] = b;
+				row += width - 8;
+			}
+			t += 8;
+			ch++;
+		}
+	}
+	return (C64CharData) { chars, numChars };
+}
+
 C64CharData CreateC64MixedCharData(const uint8_t* types, int width, int height) {
 	int charsWide = width / 8;
 	int charsHigh = height / 8;
@@ -177,6 +205,49 @@ C64ExportData BuildC64BitmapData(const uint8_t* pixels, const uint8_t* types, in
 	}
 	
 	return data;
+}
+
+C64ExportData BuildC64MCCharData(const uint8_t* pixels, const uint8_t* types, int width, int height, bool screen8bit) {
+	C64CharData data = CreateC64MultiColorData(types, width, height);
+	if (!data.chars) { return (C64ExportData) { 0 }; }
+	C64Char* unique = (C64Char*)malloc(data.numChars * sizeof(C64Char));
+	if (!unique) { free(data.chars); return (C64ExportData) { 0 }; }
+	uint32_t* screen = (uint32_t*)malloc(data.numChars * sizeof(uint32_t)), *s = screen;
+	if (!screen) { free(data.chars); free(unique); return (C64ExportData) { 0 }; }
+	uint8_t* colors = (uint8_t*)malloc(data.numChars);
+	if (!colors) { free(data.chars); free(unique); free(screen); return (C64ExportData) { 0 }; }
+	int charsWide = width / 8;
+	// just count unique characters before allocating
+	uint32_t uniqueChars = 0;
+	for(int c = 0; c < data.numChars; c++) {
+		uint32_t match = uniqueChars;
+		uint64_t curr = data.chars[c].unit;
+		for(uint32_t u = 0; u < uniqueChars; u++) {
+			if (unique[u].unit == curr) {
+				match = u;
+				break;
+			}
+		}
+		*s++ = match;  // this might overflow but that's a later problem.
+		if(match == uniqueChars) {
+			unique[uniqueChars].unit = curr;
+			++uniqueChars;
+		}
+		int offset = (c / charsWide) * 8 * width + (c % charsWide) * 8;
+		CharColors charColors = C64CharColor(pixels + offset, types + offset, width);
+		colors[c] = charColors.color[1];
+	}
+	free(data.chars);
+	if (screen8bit) {
+		uint8_t* screen8 = (uint8_t*)malloc(data.numChars);
+		if (!screen8) { free(unique); free(screen); free(colors); return (C64ExportData) { 0 }; }
+		for (int i = 0; i < data.numChars; i++) {
+			screen8[i] = (uint8_t)screen[i];
+		}
+		free(screen);
+		return (C64ExportData) { unique, screen8, colors, uniqueChars, uniqueChars, width / 8, height / 8 };
+	}
+	return (C64ExportData) { .chars = unique, .screen32 = screen, .colors = colors, .numChars = uniqueChars, .screenSize = uniqueChars, .charsWide = width / 8, .charsHigh = height / 8 };
 }
 
 C64ExportData BuildC64CharData(const uint8_t* pixels, const uint8_t* types, int width, int height, bool screen8bit) {
@@ -282,9 +353,10 @@ C64ExportData CreateC64CharData(uint8_t mode, const uint8_t* pixels, const uint8
 			return BuildC64CharData(pixels, types, width, height, screen8bit);
 		case SCREEN_MODE_CHAR_MIXED:
 			return BuildC64MixedCharData(pixels, types, width, height, screen8bit);
+		case SCREEN_MODE_CHAR_MULTICOLOR:
+			return BuildC64MCCharData(pixels, types, width, height, screen8bit);
 		case SCREEN_MODE_BITMAP:
 			return BuildC64BitmapData(pixels, types, width, height);
-		case SCREEN_MODE_CHAR_MULTICOLOR:
 		default:
 			break;
 	}

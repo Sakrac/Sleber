@@ -11,10 +11,16 @@
 
 typedef struct {
 	uint64_t bits;
-	uint32_t index:24;
-	uint32_t bit_count:8;
+	uint32_t index : 23;
+	uint32_t multicolor : 1;
+	uint32_t bit_count : 8;
 	uint32_t weight;
 } CharSum;
+
+typedef struct {
+	uint8_t col;
+	uint8_t count;
+} ColCnt;
 
 static uint32_t CountBits64(const uint64_t v) {
 	return (uint32_t)bitcount64(v);
@@ -24,6 +30,10 @@ static int SortSums(const void *a, const void *b) {
 	const CharSum* ca = (const CharSum*)a;
 	const CharSum* cb = (const CharSum*)b;
 	return (int)(cb->weight - ca->weight);
+}
+
+static uint64_t Min64(const uint64_t a, const uint64_t b) {
+	return (a < b) ? a : b;
 }
 
 int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
@@ -56,6 +66,7 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 		for (uint32_t sx = 0; sx < sw; ++sx) {
 			uint32_t idx = screen[pos];
 			uint32_t char_idx = idx2chr[idx];
+			uint32_t is_mc = (cfg->mode == MODE_MULTICOLOR || (cfg->mode == MODE_MIXED && !(color_ram[pos] & 8)));
 			if (char_idx == 0xffffffff) {
 				uint64_t mask = chars64[idx];
 				for (uint32_t u = 0; u < count; ++u) {
@@ -71,18 +82,51 @@ int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
 					sums[char_idx] = (CharSum){
 							.bits = mask,
 							.index = idx,
+							.multicolor = is_mc,
 							.weight = 0,
 							.bit_count = (uint8_t)CountBits64(mask) };
 				}
 			}
 			if (char_idx > max_chars) { continue; }
-			// calculate the weight based on the color delta and amount I guess
-			uint32_t bit_count = sums[char_idx].bit_count;
-			int dist = ColorDistance(color_ram[pos] & 0xf, opt_color1 ? opt_color1[pos] : bg);
-			int base = (bit_count & 0x20) ? (0x40 - bit_count) : bit_count;
+			uint64_t w = 0;
+			uint8_t fg = color_ram[pos] & 0xf;
 
-			uint32_t m = (dist * base + 0x3f)>>6;
-			uint64_t w = (uint64_t)sums[char_idx].weight + (bit_count ? m : (128<<16));
+			if (!is_mc) {
+				// calculate the weight based on the color delta and amount I guess
+				uint32_t bit_count = sums[char_idx].bit_count;
+				int dist = ColorDistance(fg, opt_color1 ? opt_color1[pos] : bg);
+				int base = (bit_count & 0x20) ? (0x40 - bit_count) : bit_count;
+				uint32_t m = (dist * base + 0x3f) >> 6;
+				w = (uint64_t)sums[char_idx].weight + (bit_count ? m : (128 << 16));
+			} else {
+				uint8_t cnt[4] = { 0 },
+					cl[4] = { bg, fg,
+						opt_color1 ? opt_color1[pos] : cfg->shared_colors[1],
+						opt_color2 ? opt_color2[pos] : cfg->shared_colors[2] };
+				uint64_t mask = sums[char_idx].bits;
+				for (int i = 0; i < 32; ++i) {
+					cnt[mask & 3]++;
+					mask >>= 2;
+				}
+				if (cnt[0] == 0x20 || cnt[1] == 0x20 || cnt[2] == 0x20 || cnt[3] == 0x20) {
+					w = (uint64_t)sums[char_idx].weight + (128 << 16);
+				} else {
+					// scale by each color pairs delta minimum count and both colors distance
+					uint64_t d01 = ColorDistance(cl[0], cl[1]);
+					uint64_t d02 = ColorDistance(cl[0], cl[2]);
+					uint64_t d03 = ColorDistance(cl[0], cl[3]);
+					uint64_t d12 = ColorDistance(cl[1], cl[2]);
+					uint64_t d13 = ColorDistance(cl[1], cl[3]);
+					uint64_t d23 = ColorDistance(cl[2], cl[3]);
+					w = (uint64_t)sums[char_idx].weight + 
+						d01 * Min64(cnt[0], cnt[1]) +
+						d02 * Min64(cnt[0], cnt[2]) +
+						d03 * Min64(cnt[0], cnt[3]) +
+						d12 * Min64(cnt[1], cnt[2]) +
+						d13 * Min64(cnt[1], cnt[3]) +
+						d23 * Min64(cnt[2], cnt[3]);
+				}
+			}
 			sums[char_idx].weight = w < 0xffffffff ? (uint32_t)w : 0xffffffff;
 			++pos;
 		}
