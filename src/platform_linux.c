@@ -18,6 +18,7 @@
 #include "sbx_file.h"
 #include "sleber.h"
 #include "convert.h"
+#include "c64_data.h"
 
 struct PlatformGui {
     GtkWidget *window;
@@ -983,8 +984,11 @@ static void OnReduceCharsActivate(GtkMenuItem *menuitem, gpointer user_data) {
     GtkWidget *shift = gtk_check_button_new_with_label("Allow 1px shift");
     GtkWidget *iterations = gtk_spin_button_new_with_range(0, 100, 1);
 
+    LockMutex(&app->canvas_mutex);
+    int char_count = CountC64Chars(app->pixels_info, app->width, app->height, app->width);
+    UnlockMutex(&app->canvas_mutex);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(target),
-        app->char_count > 0 && app->char_count <= total_chars ? app->char_count : 1);
+        char_count > 0 && char_count <= total_chars ? char_count : 1);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(shift), TRUE);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(iterations), 4);
     gtk_grid_set_row_spacing(GTK_GRID(grid), 6);

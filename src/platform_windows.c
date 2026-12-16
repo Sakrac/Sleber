@@ -31,6 +31,7 @@
 #include "sleber.h"
 #include "Edit.h"
 #include "convert.h"
+#include "c64_data.h"
 #include "files.h"
 #include "sbx_file.h"
 
@@ -900,8 +901,11 @@ static LRESULT CALLBACK ReduceCharsWndProc(HWND hwnd, UINT msg, WPARAM wparam, L
 				200, 128, 80, 28, hwnd, (HMENU)REDUCE_CHARS_CANCEL, instance, NULL);
 			wchar_t value[32];
 			int total = (dialog->app->width / 8) * (dialog->app->height / 8);
-			int target = dialog->app->char_count > 0 &&
-				dialog->app->char_count <= total ? dialog->app->char_count : total;
+			LockMutex(&dialog->app->canvas_mutex);
+			int char_count = CountC64Chars(dialog->app->pixels_info,
+				dialog->app->width, dialog->app->height, dialog->app->width);
+			UnlockMutex(&dialog->app->canvas_mutex);
+			int target = char_count > 0 && char_count <= total ? char_count : total;
 			swprintf(value, sizeof(value) / sizeof(value[0]), L"%d", target > 0 ? target : 1);
 			SetWindowTextW(dialog->target, value);
 			CheckDlgButton(hwnd, REDUCE_CHARS_SHIFT, BST_CHECKED);

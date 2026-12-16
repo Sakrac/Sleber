@@ -452,22 +452,10 @@ static void DrawBitmap(Sleber* app, UIPixel* pixels, int width, int height, Area
 
 	const int mx = app->mouse_x, my = app->mouse_y;
 	const int cvw = app->width, cvh = app->height;
-	uint8_t prevPixels[2] = { 0 };
-
-	if (mx >=0 && my >= 0 && mx < cvw && my < cvh) {
-		const uint8_t fg = app->foreground_color;
-		const bool pw = IsPixelWideChar(app, mx, my, fg);
-		uint8_t* hl = &app->pixels[my * cvw + (mx & ~1)];
-
-		prevPixels[0] = hl[0];
-		prevPixels[1] = hl[1];
-		if (pw) {
-			hl[0] = fg;
-			hl[1] = fg;
-		} else {
-			hl[mx&1] = fg;
-		}
-	}
+	const uint8_t hover_color = app->foreground_color;
+	const bool hover_valid = !app->draw_pixel_prev && !app->draw_pixel_info &&
+		mx >= 0 && my >= 0 && mx < cvw && my < cvh;
+	const bool hover_wide = hover_valid && IsPixelWideChar(app, mx, my, hover_color);
 
 	// Note: Max step value is 16 (MaxZoomValue() = 16 << 3 - 1), so the maximum value of left_s and top_s is 0xffff, which is within the range of int.
 	const int step = PixelSize(app);
@@ -488,9 +476,6 @@ static void DrawBitmap(Sleber* app, UIPixel* pixels, int width, int height, Area
 	int trgwid = trgend_x - target_x;
 
 	// if drawing canvas pixels then this is the source top left
-	int source_x = Clamp(((target_x - app->offset_x) << 16) / step, 0, cvw << 16);
-	int source_y = Clamp(((target_y - app->offset_y) << 16) / step, 0, cvh << 16);
-
 	// At this point the draw area fractional part should probably be derived from the target area
 
 	// draw border areas?
@@ -539,25 +524,21 @@ static void DrawBitmap(Sleber* app, UIPixel* pixels, int width, int height, Area
 	const int y0 = Clamp(app->offset_y, target_y, trgend_y);
 	const int x1 = Clamp(app->offset_x + app->width * step, target_x, trgend_x);
 	const int y1 = Clamp(app->offset_y + app->height * step, target_y, trgend_y);
-	const int xm = app->width << 16, ym = app->height << 16;
-	int src_y = source_y;
 	for(int y = y0; y < y1; ++y) {
-		if (src_y >= ym) { break; }
-		const uint8_t* src = p + (src_y >> 16) * app->width;
+		const int canvas_y = (int)(((int64_t)(y - app->offset_y) << 16) / step) >> 16;
+		const int source_y = Clamp(canvas_y, 0, cvh - 1);
+		const uint8_t* src = p + source_y * app->width;
 		UIPixel* row = pixels + y * width;
-		int src_x = source_x;
 		for(int x = x0; x < x1; ++x) {
-			if (src_x >= xm) { break; }
-			row[x] = ToUIPixel(src[src_x >> 16] & 0xf);
-			src_x += inc;
+			const int canvas_x = (int)(((int64_t)(x - app->offset_x) << 16) / step) >> 16;
+			if (canvas_x >= cvw) { break; }
+			uint8_t pixel = src[canvas_x];
+			if (hover_valid && canvas_y == my &&
+				(canvas_x == mx || (hover_wide && canvas_x == (mx ^ 1)))) {
+				pixel = hover_color;
+			}
+			row[x] = ToUIPixel(pixel & 0xf);
 		}
-		src_y += inc;
-	}
-
-	if (mx >= 0 && my >= 0 && mx < cvw && my < cvh) {
-		uint8_t* hl = &app->pixels[my * cvw + (mx & ~1)];
-		hl[0] = prevPixels[0];
-		hl[1] = prevPixels[1];
 	}
 
 	if (app->brush && (app->paste_mode == PASTE_MODE_OVERWRITE || app->paste_mode == PASTE_MODE_SKIP_BG_COLOR)) {
