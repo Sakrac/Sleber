@@ -892,7 +892,8 @@ static bool ChangeTypedColorMatch(Sleber* app, uint8_t new_color, uint8_t prev_c
 	return changed;
 }
 
-struct CellCols GetCellColsAtBuf(const uint8_t* pixels, const uint8_t* pixels_info, int width, int height, int x, int y) {
+struct CellCols GetCellColsAtBuf(const uint8_t* pixels, const uint8_t* pixels_info,
+	int width, int height, int x, int y) {
 	struct CellCols cols = { 0xff, 0xff };
 	if (x < 0 || x >= width || y < 0 || y >= height) { return cols; }
 	int stride = width;
@@ -911,6 +912,33 @@ struct CellCols GetCellColsAtBuf(const uint8_t* pixels, const uint8_t* pixels_in
 		if (cols.bg != 0xff && cols.fg != 0xff) { break; }
 		char_pixel += stride;
 		type_pixel += stride;
+	}
+	return cols;
+}
+
+struct CellColsMC GetCellColsMCFromBuf(const uint8_t* pixels, const uint8_t* types,
+	int width, int height, int x, int y) {
+	struct CellColsMC cols = { 0xff, 0xff, 0xff, 0xff };
+	int cx = x & ~7, cy = y & ~7;
+	int cw = (cx + 8 < width) ? 8 : width - cx;
+	int ch = (cy + 8 < height) ? 8 : height - cy;
+	const uint8_t* pixel = pixels + cy * width + cx;
+	const uint8_t* type = types + cy * width + cx;
+
+	for (int py = 0; py < ch; py++) {
+		for (int px = 0; px < cw; px++) {
+			if (type[px] == GPX_PIXEL_BG && cols.bg == 0xff) {
+				cols.bg = pixel[px];
+			} else if (type[px] == GPX_PIXEL_FG && cols.fg == 0xff) {
+				cols.fg = pixel[px];
+			} else if (type[px] == GPX_PIXEL_MC0 && cols.m0 == 0xff) {
+				cols.m0 = pixel[px];
+			} else if (type[px] == GPX_PIXEL_MC1 && cols.m1 == 0xff) {
+				cols.m1 = pixel[px];
+			}
+		}
+		pixel += width;
+		type += width;
 	}
 	return cols;
 }
@@ -970,10 +998,7 @@ static struct CellColsMC GetAreaColsMCAtInt(Sleber* app, int cx, int cy, int cw,
 
 struct CellColsMC GetCellColsMCAt(Sleber* app, int x, int y) {
 	if (x < 0 || x >= app->width || y < 0 || y >= app->height) { return (struct CellColsMC) { 0xff, 0xff, 0xff, 0xff }; }
-
-	int cx = x & ~7, cy = y & ~7;
-	int cw = MIN(8, app->width - cx), ch = MIN(8, app->height - cy);
-	return GetAreaColsMCAtInt(app, cx, cy, cw, ch);
+	return GetCellColsMCFromBuf(app->pixels, app->pixels_info, app->width, app->height, x, y);
 }
 
 struct CellColsMC GetSpriteColsMCAt(Sleber* app, int x, int y) {

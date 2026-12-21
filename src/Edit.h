@@ -30,6 +30,7 @@ void FillSelection(Sleber* app, uint8_t color);
 void ChangeColor(Sleber* app, uint8_t target, uint8_t new_color);
 
 struct CellCols GetCellColsAtBuf(const uint8_t* pixels, const uint8_t* pixels_info, int width, int height, int x, int y);
+struct CellColsMC GetCellColsMCFromBuf(const uint8_t* pixels, const uint8_t* types, int width, int height, int x, int y);
 struct CellCols GetCellColsAt(Sleber* app, int x, int y);
 struct CellCols GetSpriteColsAt(Sleber* app, int x, int y);
 struct CellColsMC GetCellColsMCAt(Sleber* app, int x, int y);
