@@ -898,7 +898,8 @@ static ThreadReturn RedrawThreadFunc(ThreadArg arg) {
 					app->pixels_changed = false;
 					if (!app->recount_triggerd) {
 						if (app->screen_mode == SCREEN_MODE_CHAR || app->screen_mode == SCREEN_MODE_CHAR_MIXED ||
-							app->screen_mode == SCREEN_MODE_CHAR_MULTICOLOR || app->screen_mode == SCREEN_MODE_ECBM) {
+							app->screen_mode == SCREEN_MODE_CHAR_MULTICOLOR || app->screen_mode == SCREEN_MODE_ECBM ||
+							app->screen_mode == SCREEN_MODE_BITMAP) {
 							app->recount_triggerd = true;
 							StartRecountCountdown(app, 1000);
 						}
@@ -914,9 +915,10 @@ static ThreadReturn RedrawThreadFunc(ThreadArg arg) {
 		if (app->request_recount) {
 			app->request_recount = false;
 			if (app->screen_mode == SCREEN_MODE_CHAR || app->screen_mode == SCREEN_MODE_CHAR_MIXED ||
-				app->screen_mode == SCREEN_MODE_CHAR_MULTICOLOR || app->screen_mode == SCREEN_MODE_ECBM) {
+				app->screen_mode == SCREEN_MODE_CHAR_MULTICOLOR || app->screen_mode == SCREEN_MODE_ECBM ||
+				app->screen_mode == SCREEN_MODE_BITMAP) {
 				LockMutex(&app->canvas_mutex);
-				app->char_count = CountC64Chars(app->pixels_info, app->width, app->height, app->width);
+				app->char_count = CountC64Chars(app->pixels_info, app->width, app->height, app->width, app->screen_mode == SCREEN_MODE_BITMAP);
 				UnlockMutex(&app->canvas_mutex);
 			}
 		}
@@ -1639,7 +1641,8 @@ void UpdateHover(Sleber* app, int px, int py) {
 	if (p.x != app->hover_x || p.y != app->hover_y) {
 		char message[256];
 		if (app->screen_mode == SCREEN_MODE_CHAR || app->screen_mode == SCREEN_MODE_CHAR_MULTICOLOR ||
-			app->screen_mode == SCREEN_MODE_CHAR_MIXED || app->screen_mode == SCREEN_MODE_ECBM) {
+			app->screen_mode == SCREEN_MODE_CHAR_MIXED || app->screen_mode == SCREEN_MODE_ECBM ||
+			app->screen_mode == SCREEN_MODE_BITMAP) {
 			snprintf(message, sizeof(message), "X: %d Y:%d XC: %d YC: %d Chars: %d Zoom: %d%%",
 				p.x, p.y, p.x / 8, p.y / 8, app->char_count, PixelSize(app) * 100);
 		} else {
@@ -1767,8 +1770,9 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 		.width = data.charsWide,
 		.height = data.charsHigh,
 		.target_chars = target_chars,
-		.mode = app->screen_mode == SCREEN_MODE_CHAR_MIXED ? MODE_MIXED :
-			(app->wide_pixels ? MODE_MULTICOLOR : MODE_HIRES),
+		.mode = app->screen_mode == SCREEN_MODE_BITMAP_MULTICOLOR ? MODE_BITMAP_MC :
+			(app->screen_mode == SCREEN_MODE_CHAR_MIXED ? MODE_MIXED :
+			(app->wide_pixels ? MODE_MULTICOLOR : MODE_HIRES)),
 		.shared_colors = { app->shared_colors[0], app->shared_colors[1], app->shared_colors[2], app->shared_colors[3] },
 		.allow_1px_shift = allow_1px_shift,
 		.allow_color_swap = false,
@@ -1777,16 +1781,31 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 
 	uint8_t* colors = data.colors;
 	uint8_t* colors_bg = NULL;
+	uint8_t* colors_mc0 = NULL;
+	uint8_t* colors_mc1 = NULL;
 	uint32_t* screen = data.screen32;
 	switch(app->screen_mode) {
 		case SCREEN_MODE_CHAR:
 			break;
 		case SCREEN_MODE_CHAR_MULTICOLOR:
 		case SCREEN_MODE_CHAR_MIXED:
-		case SCREEN_MODE_BITMAP_MULTICOLOR:
 		case SCREEN_MODE_SPRITE:
 		case SCREEN_MODE_SPRITE_MULTICOLOR:
 		case SCREEN_MODE_ECBM:
+			break;
+		case SCREEN_MODE_BITMAP_MULTICOLOR:
+			colors_mc0 = (uint8_t*)malloc((size_t)(data.charsWide * data.charsHigh));
+			colors_mc1 = (uint8_t*)malloc((size_t)(data.charsWide * data.charsHigh));
+			screen = (uint32_t*)malloc((size_t)(data.charsWide * data.charsHigh * sizeof(uint32_t)));
+			for (int y = 0; y < data.charsHigh; ++y) {
+				for (int x = 0; x < data.charsWide; ++x) {
+					int pos = y * data.charsWide + x;
+					uint8_t cell_colors = data.screen[pos];
+					colors_mc1[pos] = cell_colors & 0xf;
+					colors_mc0[pos] = cell_colors >> 4;
+					screen[pos] = pos;
+				}
+			}
 			break;
 		case SCREEN_MODE_BITMAP:
 			colors = (uint8_t*)malloc((size_t)(data.charsWide * data.charsHigh));
@@ -1812,7 +1831,9 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 	if (!out_chars) {
 		return;
 	}
-	int result = CharReduce2(data.chars->bytes, screen, colors, colors_bg, NULL,
+	uint8_t* opt_color1 = app->screen_mode == SCREEN_MODE_BITMAP_MULTICOLOR ? colors_mc1 : colors_bg;
+	uint8_t* opt_color2 = app->screen_mode == SCREEN_MODE_BITMAP_MULTICOLOR ? colors_mc0 : NULL;
+	int result = CharReduce2(data.chars->bytes, screen, colors, opt_color1, opt_color2,
 		&config, out_chars);
 //	(result);
 
@@ -1883,6 +1904,48 @@ void SetupReduceChars(Sleber* app, int target_chars, bool allow_1px_shift, int l
 				}
 				pix_row += width * 8; typ_row += width * 8;
 			}
+			break;
+		}
+		case SCREEN_MODE_BITMAP_MULTICOLOR: {
+			uint8_t* pix_row = pixels;
+			uint8_t* typ_row = types;
+			uint32_t pos = 0;
+			const uint8_t bg = app->shared_colors[0] & 0xf;
+			for (int y = 0; y < data.charsHigh; ++y) {
+				uint8_t* pix_chr = pix_row;
+				uint8_t* typ_chr = typ_row;
+				for (int x = 0; x < data.charsWide; ++x) {
+					const uint32_t chr_idx = screen[pos];
+					if (chr_idx < (uint32_t)result) {
+						const uint8_t* chr = out_chars + chr_idx * 8;
+						const uint8_t fg = colors[pos] & 0xf;
+						const uint8_t m1 = colors_mc1[pos] & 0xf;
+						const uint8_t m0 = colors_mc0[pos] & 0xf;
+						uint8_t* pix = pix_chr;
+						uint8_t* tp = typ_chr;
+						for (int cy = 0; cy < 8; ++cy) {
+							uint8_t byt = *chr++;
+							for (int cx = 0; cx < 8; cx += 2) {
+								uint8_t b = (byt >> (6 - cx)) & 3;
+								uint8_t c = b == 0 ? bg : (b == 1 ? fg : (b == 2 ? m1 : m0));
+								uint8_t type = b == 2 ? 3 : (b == 3 ? 2 : b);
+								pix[cx] = pix[cx + 1] = c;
+								tp[cx] = tp[cx + 1] = type;
+							}
+							pix += width;
+							tp += width;
+						}
+					}
+					pix_chr += 8;
+					typ_chr += 8;
+					++pos;
+				}
+				pix_row += width * 8;
+				typ_row += width * 8;
+			}
+			free(screen);
+			free(colors_mc0);
+			free(colors_mc1);
 			break;
 		}
 		case SCREEN_MODE_BITMAP:

@@ -34,7 +34,7 @@ CharColors C64CharColor(const uint8_t* pixels, const uint8_t* types, int stride)
 	return charColors;
 }
 
-int CountC64Chars(const uint8_t* types, int width, int height, int stride) {
+int CountC64Chars(const uint8_t* types, int width, int height, int stride, bool invertable) {
 	int charsWide = width / 8;
 	int charsHigh = height / 8;
 	int numChars = charsWide * charsHigh;
@@ -56,8 +56,10 @@ int CountC64Chars(const uint8_t* types, int width, int height, int stride) {
 			}
 			t += 8;
 			bool match = false;
+			uint64_t inv_chk = invertable ? ~current.unit : current.unit;
 			for (int u = 0; u < uniqueChars; u++) {
-				if (current.unit == chars[u].unit) {
+				uint64_t cmp = chars[u].unit;
+				if (current.unit == cmp || inv_chk == cmp) {
 					match = true;
 					break;
 				}
@@ -149,12 +151,12 @@ C64CharData CreateC64MixedCharData(const uint8_t* types, int width, int height) 
 				}
 				row += width;
 			}
+			row = t;
 			if(multiColor) {
-				row = t;
 				for(int py=0; py<8; py++) {
 					uint8_t b = 0;
 					for(int px=0; px<8; px+=2) {
-						b |= (*row++ & 3) << (6 - px);
+						b |= (row[px] & 3) << (6 - px);
 					}
 					ch->bytes[py] = b;
 					row += width;
@@ -163,7 +165,7 @@ C64CharData CreateC64MixedCharData(const uint8_t* types, int width, int height) 
 				for(int py=0; py<8; py++) {
 					uint8_t b = 0;
 					for(int px=0; px<8; px++) {
-						b |= (*row++ & 1) << (7 - px);
+						b |= (row[px] & 1) << (7 - px);
 					}
 					ch->bytes[py] = b;
 					row += width;
@@ -238,7 +240,7 @@ static C64ExportData BuildC64BitmapMCData(const uint8_t* pixels, const uint8_t* 
 			}
 			if (cols.m0 == 0xff && cols.m1 != 0xff) { cols.m0 = cols.m1; }
 			if (cols.m0 != 0xff && cols.m1 == 0xff) { cols.m1 = cols.m0; }
-			data.colors[y * data.charsWide + x] = cols.m1 & 0xf;
+			data.colors[y * data.charsWide + x] = cols.fg & 0xf;
 			data.screen[y * data.charsWide + x] = (cols.m1 & 0xf) | ((cols.m0 & 0xf) << 4);
 		}
 	}

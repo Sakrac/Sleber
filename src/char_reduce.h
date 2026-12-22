@@ -7,7 +7,8 @@
 typedef enum {
     MODE_HIRES      = 0, /* Pure 8x8 1bpp */
     MODE_MULTICOLOR = 1, /* Pure 4x8 2bpp */
-    MODE_MIXED      = 2  /* C64 $D016 bit 4: Color RAM bit 3 selects 1bpp vs 2bpp */
+    MODE_MIXED      = 2, /* C64 $D016 bit 4: Color RAM bit 3 selects 1bpp vs 2bpp */
+    MODE_BITMAP_MC  = 3  /* 4x8 bitmap cells with per-cell multicolor values */
 } CharColorMode;
 
 typedef struct {
@@ -23,7 +24,5 @@ typedef struct {
 } ReduceConfig;
 
 int CharReduce2(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram, uint8_t* opt_color1, uint8_t* opt_color2, const ReduceConfig* cfg, uint8_t* out_charset);
-int ReduceChars(const uint8_t* charset, uint32_t* screen, uint8_t* color_ram,
-	uint8_t* opt_color1, uint8_t* opt_color2, const ReduceConfig* cfg, uint8_t* out_charset);
 
 #endif

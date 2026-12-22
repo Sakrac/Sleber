@@ -23,7 +23,7 @@ typedef struct {
 } C64ExportData;
 
 // count unique chars for screen indexed modes
-int CountC64Chars(const uint8_t* types, int width, int height, int stride);
+int CountC64Chars(const uint8_t* types, int width, int height, int stride, bool invertable);
 
 // build the binary data for exporting
 C64ExportData CreateC64CharData(uint8_t mode, const uint8_t* pixels, const uint8_t* types, int width, int height, bool screen8bit);
